@@ -1,0 +1,29 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: System libraries for OCP and gmsh
+        run: sudo apt-get update && sudo apt-get install -y libgl1 libglu1-mesa libxrender1 libxcursor1 libxft2 libxinerama1
+
+      - name: Install
+        run: |
+          pip install -e ".[test]"
+          # cadquery-ocp (with VTK) and build123d's cadquery-ocp-novtk install into
+          # the same OCP package, and the last one installed wins. CadQuery needs VTK.
+          pip install --force-reinstall --no-deps \
+            "cadquery-ocp==$(python -c 'import importlib.metadata as m; print(m.version("cadquery-ocp"))')"
+
+      - name: Test (including the example notebooks)
+        run: pytest

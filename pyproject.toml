@@ -1,0 +1,22 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "cad-interface"
+version = "0.1.0"
+description = "Reference implementation of the __cad_interface__ protocol for Python CAD libraries"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+# A demo of the protocol, not a dependency: PyPI rejects this classifier.
+classifiers = ["Private :: Do Not Upload"]
+dependencies = ["cadquery-ocp"]
+
+[project.optional-dependencies]
+cadquery = ["cadquery"]
+build123d = ["build123d"]
+test = ["pytest", "cadquery", "build123d", "gmsh", "nbformat", "nbclient", "ipykernel"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
