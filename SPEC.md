@@ -56,6 +56,10 @@ All other format names are reserved.
   its geometry, topology or location in place. It MAY attach caches such as
   triangulations (for example by meshing it for display), which the producer
   will then also see. A consumer that needs isolation copies the shape.
+- The name refers to the binding, not the kernel. Other bindings of OCCT, such
+  as pythonOCC, have their own `TopoDS_Shape` types and MUST NOT use `"ocp"`.
+  They can offer the serialised formats; a later version may add a format for
+  each of them.
 
 `"brep_text"` and `"brep_binary"`:
 
