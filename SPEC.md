@@ -44,7 +44,7 @@ class ShapeDict(TypedDict):
 | `"ocp"`         | `OCP.TopoDS.TopoDS_Shape`                     |
 | `"brep_text"`   | `bytes`, OCCT text BREP (`BRepTools::Write`)  |
 | `"brep_binary"` | `bytes`, OCCT binary BREP (`BinTools::Write`) |
-| `"step"`        | `bytes`, STEP AP214                           |
+| `"step"`        | `bytes`, STEP (ISO 10303-21)                  |
 
 All other format names are reserved.
 
@@ -67,6 +67,11 @@ All other format names are reserved.
 - The producer SHOULD write format version 1, which every OCCT version can
   read.
 - The producer MUST add `"brep_version": int`, the format version written.
+
+`"step"`:
+
+- The file MUST use the application protocol AP203, AP214 or AP242. A
+  consumer MUST accept all three; the file's header names the one used.
 
 ## 4. Assembly
 
