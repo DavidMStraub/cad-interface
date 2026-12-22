@@ -48,12 +48,15 @@ by implementing one method.
 
 ## Why not just `.wrapped`?
 
-Between CadQuery and build123d, which share the same OCP binding,
-`cq.Shape.cast(part.wrapped)` already passes a single shape, and the protocol
-adds little beyond assembly structure. The protocol is for everything else:
+`.wrapped` works only while both sides use the same binding of the same
+kernel build. CadQuery and build123d used to share OCP, so
+`cq.Shape.cast(part.wrapped)` passed a shape between them. build123d 0.15
+moved to its own binding, nanocct, and that stopped working. With the
+protocol, the two libraries still exchange shapes and assemblies: build123d
+skips `"ocp"` and sends binary BREP instead. In general:
 
-- Consumers on another OpenCASCADE build or binding, such as gmsh, FreeCAD or
-  pythonOCC, can't use `.wrapped`.
+- Consumers on another OpenCASCADE build or binding, such as gmsh, FreeCAD,
+  pythonOCC, or build123d and CadQuery for each other, can't use `.wrapped`.
 - Consumers on other kernels can't either.
 - `.wrapped` is one shape: an assembly's tree, names, colours and locations
   don't come with it.
@@ -104,9 +107,9 @@ The demo adds the protocol to CadQuery and build123d at runtime, using their
 own exporters and importers, and shows two consumers.
 
 **Versions:** the demo runs against the released **CadQuery 2.8** (OCP 7.9)
-and build123d 0.11 and 0.12. Native support in CadQuery would go into master,
-which becomes **CadQuery 2.9** and uses OCP 8. The demo is not tested
-against master.
+and **build123d 0.15** (nanocct, OpenCASCADE 8). Native support in CadQuery
+would go into master, which becomes **CadQuery 2.9** and uses OCP 8. The demo
+is not tested against master.
 
 ```python
 import cad_interface
@@ -135,12 +138,8 @@ and [docs/native-build123d.md](docs/native-build123d.md).
 pip install -e ".[test]" && pytest
 ```
 
-CadQuery and build123d install different builds of OCP into the same
-directory, and the one installed last wins. If `import cadquery` then fails
-with "VTK not installed", reinstall `cadquery-ocp` with `--no-deps`, as the CI
-workflow does.
-
-Known limitations: build123d nodes with children have no geometry of their
-own, so a CadQuery node with both a shape and children gains an unnamed child
+Known limitations: CadQuery and build123d use different bindings, so geometry
+passed between them is copied, as binary BREP. build123d nodes with children
+have no geometry of their own, so a CadQuery node with both a shape and children gains an unnamed child
 in build123d. Constraints, joints, materials, user metadata and sub-shape names
 or colours are not part of version 1.

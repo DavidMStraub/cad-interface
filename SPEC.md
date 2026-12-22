@@ -66,7 +66,8 @@ consumer SHOULD hand it to its reader unchanged.
   triangulations (for example by meshing it for display), which the producer
   will then also see. A consumer that needs isolation copies the shape.
 - The name refers to the binding, not the kernel. Other bindings of OCCT, such
-  as pythonOCC, have their own `TopoDS_Shape` types and MUST NOT use `"ocp"`.
+  as pythonOCC or nanocct (used by build123d 0.15 and later), have their own
+  `TopoDS_Shape` types and MUST NOT use `"ocp"`.
   They can offer the serialised formats; a later version may add a format for
   each of them.
 

@@ -15,8 +15,8 @@ dependencies = ["cadquery-ocp"]
 
 [project.optional-dependencies]
 cadquery = ["cadquery"]
-build123d = ["build123d"]
-test = ["pytest", "cadquery", "build123d", "gmsh", "nbformat", "nbclient", "ipykernel"]
+build123d = ["build123d>=0.15"]
+test = ["pytest", "cadquery", "build123d>=0.15", "gmsh", "nbformat", "nbclient", "ipykernel"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
