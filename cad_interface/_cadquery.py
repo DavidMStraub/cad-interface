@@ -39,6 +39,8 @@ FORMATS = ("ocp", "brep_binary", "brep_text", "step")
 
 
 def shape_interface(self: cq.Shape, *, accept: Sequence[str] | None = None) -> ShapeDict:
+    if isinstance(accept, str):
+        raise TypeError(f"accept must be a sequence of format names, not a str: [{accept!r}]")
     for fmt in FORMATS if accept is None else accept:
         if fmt == "ocp":
             return _shape_dict("ocp", self.wrapped)
@@ -56,6 +58,8 @@ def shape_interface(self: cq.Shape, *, accept: Sequence[str] | None = None) -> S
 
 
 def assembly_interface(self: cq.Assembly, *, accept: Sequence[str] | None = None) -> AssemblyDict:
+    if isinstance(accept, str):
+        raise TypeError(f"accept must be a sequence of format names, not a str: [{accept!r}]")
     shapes: list[ShapeDict] = []
     index: dict[int, list[tuple[cq.Shape, int]]] = {}  # each geometry once
 

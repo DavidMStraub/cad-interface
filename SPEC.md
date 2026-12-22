@@ -8,11 +8,15 @@ The key words MUST, SHOULD and MAY are used as in RFC 2119.
 def __cad_interface__(self, *, accept: Sequence[str] | None = None) -> dict
 ```
 
-- `accept`: shape formats (§3) the consumer can read, most preferred first.
+- `accept`: shape formats (§3) the consumer can read, most preferred first. It
+  is `None` or a sequence of strings, never a single `str`: `accept="step"`
+  would be the sequence `"s", "t", "e", "p"`. A producer SHOULD raise
+  `TypeError` if `accept` is a `str`.
 - The producer MUST return the first format in `accept` that it supports, and
   MUST skip entries it does not recognise.
-- If `accept` is `None`, the producer MAY return any format, and SHOULD return
-  its cheapest lossless one.
+- If `accept` is `None`, the producer MAY return any format. It SHOULD return
+  the one that keeps the most of its shape (lossless if it has one), and the
+  cheapest of those that keep equally much.
 - If no format in `accept` is supported, the producer MUST raise `ValueError`.
 - The result is a `ShapeDict` (§2) or an `AssemblyDict` (§4).
 - The result is an in-process object, not a file format. It MAY contain live
@@ -34,7 +38,8 @@ class ShapeDict(TypedDict):
 
 - `data` MAY hold any kind of B-rep shape: solid, shell, face, wire, edge,
   vertex or compound.
-- Lengths are millimetres.
+- Lengths are millimetres, except in `"step"`, where the units declared in the
+  file govern (§3).
 - Format-specific keys MAY be added.
 
 ## 3. Formats
@@ -47,6 +52,10 @@ class ShapeDict(TypedDict):
 | `"step"`        | `bytes`, STEP (ISO 10303-21)                  |
 
 All other format names are reserved.
+
+A `bytes` payload is the file's content byte for byte, exactly as the writer
+writes it to disk. The producer MUST NOT decode and re-encode it, and a
+consumer SHOULD hand it to its reader unchanged.
 
 `"ocp"`:
 
@@ -72,6 +81,11 @@ All other format names are reserved.
 
 - The file MUST use the application protocol AP203, AP214 or AP242. A
   consumer MUST accept all three; the file's header names the one used.
+- The file declares its own length unit, and that unit governs. A producer
+  SHOULD write millimetres.
+- The file SHOULD hold a single product. Assembly structure belongs in an
+  `AssemblyDict` (§4), with one `"step"` shape per entry in `shapes`. A
+  consumer given a file with several products MAY read it as one shape.
 
 ## 4. Assembly
 
@@ -108,8 +122,11 @@ class Node(TypedDict):
 - Arguments that the user passes explicitly to a consumer's API (for example a
   name or a location) SHOULD take precedence over the corresponding data in the
   dict.
-- A consumer that needs a single shape MAY combine an assembly into one
-  compound, with each node's shape at its world location.
+- A consumer that needs a single shape MAY combine an assembly into one shape,
+  with each node's shape at its world location. It SHOULD use a compound, which
+  keeps every part's geometry as it is. A consumer without compounds MAY use
+  another combination, such as a boolean union, which changes the geometry
+  where parts touch or overlap, and SHOULD document which it uses.
 
 ## 6. Versioning
 
