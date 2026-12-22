@@ -3,14 +3,19 @@
 It uses build123d's own exporters and importers; see docs/native-build123d.md
 for where each part would go. A build123d assembly is a ``Compound`` with
 ``children``, and each child's location is relative to its parent, as in the
-protocol. :func:`install` attaches it to build123d's classes at runtime,
-standing in for native support:
+protocol.
+
+build123d 0.15 and later wrap OCCT with nanocct, not OCP, so it exchanges the
+serialised formats and never ``"ocp"`` (SPEC §3). CadQuery and build123d can
+then share a process, each with its own copy of OCCT.
+
+:func:`install` attaches it to build123d's classes at runtime, standing in
+for native support:
 
 - shapes and builders get ``__cad_interface__`` (producer);
 - ``Compound.from_interface(obj)`` converts any object that has
   ``__cad_interface__`` explicitly; assemblies become ``Compound`` trees;
-- builder-mode ``insert(obj)`` (``add`` before build123d 0.12) accepts such
-  objects.
+- builder-mode ``insert(obj)`` accepts such objects.
 """
 
 from __future__ import annotations
@@ -24,18 +29,14 @@ from typing import Any, Literal
 
 import build123d as bd
 import build123d.operations_generic
-from OCP.BinTools import BinTools, BinTools_FormatVersion
-from OCP.BRepTools import BRepTools
-from OCP.gp import gp_Trsf
-from OCP.Message import Message_ProgressRange
-from OCP.TopLoc import TopLoc_Location
-from OCP.TopoDS import TopoDS_Shape
-from OCP.TopTools import TopTools_FormatVersion
+from nanocct.gp import gp_Trsf
+from nanocct.TopLoc import TopLoc_Location
+from nanocct.TopoDS import TopoDS_Shape
 
 from .types import AssemblyDict, InterfaceDict, Node, ShapeDict
 
 VERSION: Literal[1] = 1
-FORMATS = ("ocp", "brep_binary", "brep_text", "step")
+FORMATS = ("brep_binary", "brep_text", "step")
 
 
 # ---- producer: Shape.__cad_interface__, Builder.__cad_interface__ ----
@@ -87,11 +88,14 @@ def _assembly_interface(root: bd.Compound, accept: Sequence[str] | None) -> Asse
 
 def _encode(shape: TopoDS_Shape, accept: Sequence[str] | None) -> ShapeDict:
     for fmt in FORMATS if accept is None else accept:
-        if fmt == "ocp":
-            return _shape_dict("ocp", shape)
         if fmt in ("brep_text", "brep_binary"):
             buf = BytesIO()
-            _export_brep(shape, buf, binary=fmt == "brep_binary")
+            # Format version 1, which every OCCT version reads, and no
+            # triangulation (SPEC §3).
+            bd.export_brep(
+                bd.Compound.cast(shape), buf,
+                binary=fmt == "brep_binary", version=1, triangulation=False,
+            )
             return _shape_dict(fmt, buf.getvalue(), brep_version=1)
         if fmt == "step":
             buf = BytesIO()
@@ -105,18 +109,6 @@ def _shape_dict(fmt: str, data: Any, brep_version: int | None = None) -> ShapeDi
     if brep_version is not None:
         d["brep_version"] = brep_version
     return d
-
-
-def _export_brep(shape: TopoDS_Shape, f: BytesIO, binary: bool) -> None:
-    """What ``export_brep`` would do with new optional arguments: binary output,
-    format version 1 and no triangulation."""
-    args = (False, False)  # no triangulation, no normals
-    if binary:
-        version = BinTools_FormatVersion.BinTools_FormatVersion_VERSION_1
-        BinTools.Write_s(shape, f, *args, version, Message_ProgressRange())
-    else:
-        version = TopTools_FormatVersion.TopTools_FormatVersion_VERSION_1
-        BRepTools.Write_s(shape, f, *args, version, Message_ProgressRange())
 
 
 # ---- consumer: Compound.from_interface, insert(obj) ----
@@ -173,25 +165,15 @@ def _leaf(node: Node, shapes: list[TopoDS_Shape], loc: TopLoc_Location) -> bd.Sh
 def _decode(d: ShapeDict) -> TopoDS_Shape:
     _check_version(d)
     fmt, data = d["format"], d["data"]
-    if fmt == "ocp":
-        if not isinstance(data, TopoDS_Shape):
-            raise ValueError(
-                f"'ocp' payload is a {type(data).__name__}, not this process's "
-                "OCP.TopoDS.TopoDS_Shape"
-            )
-        return data.Located(data.Location())
-    if fmt == "brep_binary":
-        # build123d has no binary BREP importer; import_brep would gain one.
-        shape = TopoDS_Shape()
-        BinTools.Read_s(shape, BytesIO(data))
-        return shape
-    if fmt in ("brep_text", "step"):
-        importer, suffix = (bd.import_brep, ".brep") if fmt == "brep_text" else (bd.import_step, ".step")
+    if fmt in ("brep_text", "brep_binary"):
+        return bd.import_brep(BytesIO(data), binary=fmt == "brep_binary").wrapped
+    if fmt == "step":
+        # import_step reads only from a path.
         with tempfile.TemporaryDirectory() as tmp:
-            path = os.path.join(tmp, f"shape{suffix}")
+            path = os.path.join(tmp, "shape.step")
             with open(path, "wb") as f:
                 f.write(data)
-            return importer(path).wrapped
+            return bd.import_step(path).wrapped
     raise ValueError(f"Unsupported format {fmt!r}")
 
 
@@ -229,13 +211,10 @@ def install() -> None:
     bd.Builder.__cad_interface__ = builder_interface  # type: ignore[attr-defined]
     bd.Compound.from_interface = classmethod(from_interface)  # type: ignore[attr-defined]
 
-    # insert(obj) in builder mode (add() before build123d 0.12)
-    for name in ("add", "insert"):
-        op = getattr(build123d.operations_generic, name, None)
-        if op is not None:
-            patched = _accept_interface(op)
-            setattr(build123d.operations_generic, name, patched)
-            setattr(bd, name, patched)
+    # insert(obj) in builder mode
+    patched = _accept_interface(build123d.operations_generic.insert)
+    build123d.operations_generic.insert = patched
+    bd.insert = patched
 
 
 def _accept_interface(op):

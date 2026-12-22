@@ -7,7 +7,8 @@ bd = pytest.importorskip("build123d")
 import cad_interface as ci  # noqa: E402
 from cad_interface import _build123d, _cadquery, formats  # noqa: E402
 
-ALL_FORMATS = ["ocp", "brep_text", "brep_binary", "step"]
+SERIALISED = ["brep_text", "brep_binary", "step"]
+ALL_FORMATS = ["ocp", *SERIALISED]
 
 
 def cq_box():
@@ -45,6 +46,21 @@ def bd_assembly():
     return root
 
 
+def cases(makes, *, consumers=None):
+    """(make, [consume,] fmt) for every format that producer and consumer share.
+
+    CadQuery reads and writes every format. build123d wraps OCCT with nanocct,
+    not OCP, so it offers and reads only the serialised ones (SPEC §3).
+    """
+    out = []
+    for make in makes:
+        for consume in consumers or [None]:
+            ocp = make.__name__.startswith("cq_") and consume in (None, _cadquery.assembly_from_dict)
+            for fmt in ALL_FORMATS if ocp else SERIALISED:
+                out.append((make, fmt) if consume is None else (make, consume, fmt))
+    return out
+
+
 def world_volumes(d):
     """(world centre, volume) of each B-rep in an interface dict, for comparison."""
     out = []
@@ -57,8 +73,7 @@ def world_volumes(d):
 # ---- formats ----
 
 
-@pytest.mark.parametrize("fmt", ALL_FORMATS)
-@pytest.mark.parametrize("make", [cq_box, bd_box])
+@pytest.mark.parametrize("make, fmt", cases([cq_box, bd_box]))
 def test_shape_formats(make, fmt):
     d = make().__cad_interface__(accept=[fmt])
     assert d["type"] == "shape" and d["format"] == fmt
@@ -82,12 +97,25 @@ def test_brep_is_oldest_version_without_triangulation(fmt, header):
 
 
 def test_ocp_is_zero_copy():
-    b = bd_box()
+    b = cq_box()
     assert b.__cad_interface__(accept=["ocp"])["data"] is b.wrapped
 
 
 def test_default_prefers_ocp():
     assert cq_box().__cad_interface__()["format"] == "ocp"
+
+
+def test_build123d_never_offers_ocp():
+    """build123d's shapes are nanocct's, not OCP's (SPEC §3)."""
+    with pytest.raises(ValueError):
+        bd_box().__cad_interface__(accept=["ocp"])
+    assert bd_box().__cad_interface__(accept=["ocp", "step"])["format"] == "step"
+    assert bd_box().__cad_interface__()["format"] == "brep_binary"
+
+
+def test_build123d_rejects_ocp_payload():
+    with pytest.raises(ValueError, match="ocp"):
+        _build123d.from_dict(cq_box().__cad_interface__(accept=["ocp"]))
 
 
 def test_no_acceptable_format():
@@ -125,9 +153,13 @@ def test_bad_version():
         formats.decode_shape(d)
 
 
-@pytest.mark.parametrize("fmt", ALL_FORMATS)
-@pytest.mark.parametrize("make", [cq_assembly, bd_assembly])
-@pytest.mark.parametrize("consume", [_cadquery.assembly_from_dict, _build123d.from_dict])
+@pytest.mark.parametrize(
+    "make, consume, fmt",
+    cases(
+        [cq_assembly, bd_assembly],
+        consumers=[_cadquery.assembly_from_dict, _build123d.from_dict],
+    ),
+)
 def test_assembly_roundtrip_all_formats(make, consume, fmt):
     """Geometry ends up in the same world position, whichever way and format it travels."""
     src = make()
@@ -190,8 +222,7 @@ def bd_twice():
     return bd.Compound(children=[p, q], label="root")
 
 
-@pytest.mark.parametrize("make", [cq_twice, bd_twice])
-@pytest.mark.parametrize("fmt", ALL_FORMATS)
+@pytest.mark.parametrize("make, fmt", cases([cq_twice, bd_twice]))
 def test_shared_geometry_is_encoded_once(make, fmt):
     d = make().__cad_interface__(accept=[fmt])
     assert len(d["shapes"]) == 1
@@ -199,7 +230,7 @@ def test_shared_geometry_is_encoded_once(make, fmt):
 
 
 @pytest.mark.parametrize("make", [cq_twice, bd_twice])
-@pytest.mark.parametrize("fmt", ALL_FORMATS)
+@pytest.mark.parametrize("fmt", SERIALISED)  # both consumers read it
 def test_shared_geometry_stays_shared(make, fmt):
     d = make().__cad_interface__(accept=[fmt])
 
@@ -324,9 +355,8 @@ def test_bd_compound_from_cadquery_assembly():
 
 
 def test_bd_builder_add_cadquery_shape():
-    insert = getattr(bd, "insert", bd.add)  # build123d 0.12 renamed add to insert
     with bd.BuildPart() as p:
-        insert(box(2, 2, 2))
+        bd.insert(box(2, 2, 2))
         bd.Box(1, 1, 10, mode=bd.Mode.SUBTRACT)
     assert p.part.volume == pytest.approx(8 - 2)
 

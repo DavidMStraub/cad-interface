@@ -5,24 +5,27 @@ the code would be inside build123d: it uses build123d's own exporters and
 importers. Only `install()` at the end is specific to the demo; natively, the
 functions would become methods.
 
+build123d 0.15 and later wrap OpenCASCADE with nanocct, not OCP, so it offers
+and reads only the serialised formats, `"brep_binary"`, `"brep_text"` and
+`"step"`. The spec reserves `"ocp"` for OCP shapes.
+
 ## Where it would go
 
 | Demo function | In build123d | Code lines |
 |---|---|---|
 | `shape_interface`, `_assembly_interface` | `Shape.__cad_interface__` (a `Compound` with children produces an assembly, with the shape table) | ~35 |
 | `builder_interface` | `Builder.__cad_interface__` | ~2 |
-| `_encode`, `_export_brep` | private helpers around `export_brep` / `export_step` | ~15 |
+| `_encode` | private helper around `export_brep` / `export_step` | ~15 |
 | `from_interface`, `from_dict`, `_node`, `_leaf` | new `Compound.from_interface(obj)` | ~30 |
 | `_decode`, location and colour helpers | private helpers around `import_brep` / `import_step` | ~30 |
-| `_accept_interface` | `insert()` (formerly `add()`) accepting protocol objects | ~10 |
+| `_accept_interface` | `insert()` accepting protocol objects | ~10 |
 
-About 115 lines in total, plus these changes to existing functions:
-
-- `export_brep` gets optional arguments for binary output, the format version
-  (version 1 is readable by every OCCT version) and whether to include
-  triangulation. The demo's `_export_brep` shows what they would do.
-- `import_brep` gets binary input, and `import_brep` and `import_step` accept
-  `BytesIO` like the exporters, so the demo's temporary files go away.
+About 105 lines in total. build123d 0.15 already has what the BREP formats
+need: `export_brep` takes binary output, the format version (version 1 is
+readable by every OCCT version) and whether to include triangulation, and
+`import_brep` reads binary BREP from a `BytesIO`. One change to an existing
+function remains: `import_step` should accept a `BytesIO` like `export_step`,
+so the demo's temporary file goes away.
 
 ## Mapping
 
@@ -41,3 +44,6 @@ geometry too.
    child. Is there a better mapping?
 3. **Joints.** Version 1 of the protocol has no joints or constraints. Should a
    later version carry build123d joints, or are they out of scope?
+4. **A `"nanocct"` format.** Other nanocct users could take build123d's shapes
+   without copying, the way OCP users share `"ocp"`. Is that worth a format in
+   a later version of the spec?
