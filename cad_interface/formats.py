@@ -44,6 +44,8 @@ def encode_shape(
 ) -> dict[str, Any]:
     """Encode a TopoDS_Shape as a shape dict in the first acceptable format."""
 
+    if isinstance(accept, str):
+        raise TypeError(f"accept must be a sequence of format names, not a str: [{accept!r}]")
     for fmt in SHAPE_FORMATS if accept is None else accept:
         if fmt == "ocp":
             return _shape_dict("ocp", shape, ocp_version=OCP.__version__)

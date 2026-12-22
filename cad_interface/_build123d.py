@@ -42,6 +42,8 @@ FORMATS = ("ocp", "brep_binary", "brep_text", "step")
 
 
 def shape_interface(self: bd.Shape, *, accept: Sequence[str] | None = None) -> InterfaceDict:
+    if isinstance(accept, str):
+        raise TypeError(f"accept must be a sequence of format names, not a str: [{accept!r}]")
     if self.wrapped is None:
         raise ValueError("Empty build123d shape")
     if isinstance(self, bd.Compound) and self.children:

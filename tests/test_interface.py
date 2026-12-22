@@ -95,6 +95,24 @@ def test_no_acceptable_format():
         cq_box().__cad_interface__(accept=["parasolid"])
 
 
+@pytest.mark.parametrize(
+    "make",
+    [cq_box, bd_box, cq_assembly, lambda: formats_producer(cq_box().wrapped)],
+    ids=["cadquery", "build123d", "cq-assembly", "formats"],
+)
+def test_accept_str_is_rejected(make):
+    with pytest.raises(TypeError):
+        make().__cad_interface__(accept="step")
+
+
+class formats_producer:
+    def __init__(self, shape):
+        self.shape = shape
+
+    def __cad_interface__(self, *, accept=None):
+        return formats.encode_shape(self.shape, accept)
+
+
 def test_unsupported_object():
     with pytest.raises(TypeError):
         ci.get_interface(42)
