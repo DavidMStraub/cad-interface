@@ -40,7 +40,7 @@ class ShapeDict(TypedDict):
   vertex or compound.
 - Lengths are millimetres, except in `"step"`, where the units declared in the
   file govern (§3).
-- Format-specific keys MAY be added.
+- A format MAY define further keys (§3), such as `brep_version`.
 
 ## 3. Formats
 
@@ -52,6 +52,9 @@ class ShapeDict(TypedDict):
 | `"step"`        | `bytes`, STEP (ISO 10303-21)                  |
 
 All other format names are reserved.
+
+Producers and consumers SHOULD support `"step"`, so that they always have a
+format in common.
 
 A `bytes` payload is the file's content byte for byte, exactly as the writer
 writes it to disk. The producer MUST NOT decode and re-encode it, and a
@@ -90,6 +93,10 @@ consumer SHOULD hand it to its reader unchanged.
 
 ## 4. Assembly
 
+Support for assemblies is optional. A producer MAY provide only shapes. A
+consumer that does not support assemblies MUST raise `TypeError` when given
+one.
+
 ```python
 class AssemblyDict(TypedDict):
     version: Literal[1]
@@ -114,8 +121,9 @@ class Node(TypedDict):
 - A node's shape is in the node's local coordinates.
 - A node MAY have both `shape` and `children`.
 - A node whose `color` is `None` has its parent's colour.
-- `name` need not be unique among siblings. A producer SHOULD use `None`
-  rather than a name it generated itself.
+- `name` is the name of this node in its parent, such as `"front"`, not the
+  name of the part it holds. It need not be unique among siblings. A producer
+  SHOULD use `None` rather than a name it generated itself.
 - `accept` applies to every entry in `shapes`.
 
 ## 5. Consumers
@@ -133,6 +141,10 @@ class Node(TypedDict):
 
 Consumers MUST reject a `version` they do not support. Adding optional keys
 does not change the version.
+
+Consumers MUST ignore keys they do not recognise, in any of the dicts. Key
+names without a colon are reserved for this specification. A producer MAY add
+its own keys, prefixed with its name and a colon.
 
 Not represented in version 1: constraints, materials, user metadata, and
 names or colours of sub-shapes.
